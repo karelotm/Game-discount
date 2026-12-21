@@ -22,6 +22,17 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Throwaway Postgres for the post-build smoke test (never production data).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: smoke
+          POSTGRES_DB: smoke
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -67,6 +78,31 @@ jobs:
             NEXT_PUBLIC_AD_SLOT_BANNER_BOTTOM=${{ vars.NEXT_PUBLIC_AD_SLOT_BANNER_BOTTOM }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test image (throwaway Postgres)
+        run: |
+          docker run -d --name app --network host \
+            -e POSTGRES_URL=postgres://postgres:smoke@127.0.0.1:5432/smoke \
+            -e CRON_SECRET=smoke-secret -e JWT_SECRET=smoke-jwt-secret \
+            "$IMAGE:${{ github.sha }}"
+          ok=""
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then ok=1; break; fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then docker logs app; exit 1; fi
+          echo; echo "--- db-migrate (pg Client + pgcrypto on PG18)"
+          curl -fsS -H "Authorization: Bearer smoke-secret" http://127.0.0.1:3000/api/db-migrate | tee /tmp/migrate.json
+          grep -q '"ok":true' /tmp/migrate.json || { docker logs app; exit 1; }
+          echo; echo "--- cron route refuses a wrong secret"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer wrong' http://127.0.0.1:3000/api/cron/weekly-digest)" = "401"
+          echo "--- health after migrate"
+          curl -fsS http://127.0.0.1:3000/api/health
+          echo; echo "--- upstream cache (informational; depends on Steam being reachable)"
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/featured || true
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/featured || true
+          docker exec app sh -c 'ls .next/cache/fetch-cache 2>/dev/null | head -5' || true
+          docker rm -f app
 
       - name: Deploy via Coolify API
         env:

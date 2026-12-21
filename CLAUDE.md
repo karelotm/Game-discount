@@ -4,10 +4,10 @@
 A publicly deployed Next.js web application that aggregates current Steam game discounts, displays upcoming Steam sale events, and provides user accounts with price alerts and email notifications. Combines multiple free APIs for a comprehensive, real-time view of PC gaming deals.
 
 **Stack:** Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript 5.9
-**Database:** Neon (Vercel Postgres) + Drizzle ORM
+**Database:** PostgreSQL + Drizzle ORM (node-postgres `pg` Pool, max 5; Neon HTTP driver only for `*.neon.tech` hosts)
 **Auth:** JWT sessions with HTTP-only cookies (bcryptjs + jose)
 **Email:** Resend for transactional emails
-**Deploy target:** Vercel
+**Deploy target:** self-hosted Coolify (Docker, `output: 'standalone'`) on branch `aws-migration`. See `SELF-HOSTING.md`. Vercel remains the live host until cutover.
 **Live URL:** https://steam-deals-hub.coupons
 **APIs:** CheapShark + Steam Storefront (unofficial) + static Steam sale calendar data
 
@@ -176,7 +176,7 @@ Six tables defined in `lib/db/schema.ts` (Drizzle ORM):
   - Weekly top deals digest
 - **Unsubscribe**: One-click unsubscribe with signed tokens via `/api/email/unsubscribe`
 
-## Cron Jobs (vercel.json)
+## Cron Jobs (vercel.json today; Coolify scheduled tasks after cutover)
 
 | Schedule           | Route                      | Purpose                              |
 |-------------------|----------------------------|--------------------------------------|
@@ -212,10 +212,11 @@ Six tables defined in `lib/db/schema.ts` (Drizzle ORM):
 
 ## API Route Conventions
 All routes in `app/api/` follow these patterns:
-- `export const dynamic = 'force-dynamic'` — no caching, fresh data on every request
+- Upstream proxy routes (deals, games, search, featured, free-games, genres, game-detail) do **not** use `dynamic = 'force-dynamic'` (it forces `fetchCache = 'force-no-store'` and disables the fetch cache). They call `await connection()` and pass `...UPSTREAM_FETCH` (`next: { revalidate: 300 }`) plus `PUBLIC_CACHE_HEADERS` from `lib/upstream-cache.ts`.
+- DB/auth/user routes keep `export const dynamic = 'force-dynamic'`.
 - Custom `User-Agent` header on all outbound fetches (CheapShark requires it)
 - `res.ok` check with 502 response if upstream API fails
-- `console.error` logging for debugging in Vercel function logs
+- `console.error` logging (container logs)
 - Return `NextResponse.json(data)` on success, `{ error: string }` on failure
 - Auth-protected routes use `requireAuth()` from `lib/auth.ts`
 
@@ -256,11 +257,11 @@ All routes in `app/api/` follow these patterns:
 | typescript           | 5.9     | Type safety                      |
 | drizzle-orm          | 0.45    | Type-safe database ORM           |
 | drizzle-kit          | 0.31    | Drizzle migrations/tooling       |
-| @neondatabase/serverless | 1.0 | Neon Postgres driver             |
+| pg                   | 8       | Postgres driver (node-postgres)  |
+| @neondatabase/serverless | 1.0 | Neon HTTP driver (only for *.neon.tech hosts) |
 | bcryptjs             | 3.0     | Password hashing                 |
 | jose                 | 6.2     | JWT signing/verification         |
 | resend               | 6.9     | Transactional email delivery     |
-| @vercel/analytics    | —       | Vercel Analytics integration     |
 
 ## Image Configuration
 `next.config.js` allows images from:
@@ -336,9 +337,9 @@ NEXT_PUBLIC_AD_SLOT_BANNER_BOTTOM=
 - The `lib/cheapshark.ts` client is for browser-side use (calls `/api/` routes, not CheapShark directly)
 - `lib/steam.ts` exists but is unused — Steam calls go through `/api/game-detail` and `/api/featured`
 - Tailwind v4 uses `@theme` directive in `globals.css` for CSS variables (not `@apply` theme)
-- DB connection uses lazy-loaded singleton pattern via `@neondatabase/serverless`
+- DB connection uses a lazy-loaded singleton (`lib/db/index.ts`): `pg` Pool + `drizzle-orm/node-postgres`; schema DDL lives in `lib/db/ddl.ts`
 - Auth routes set HTTP-only cookies; client reads auth state via `/api/auth/me`
-- Cron jobs are protected by `CRON_SECRET` (Vercel sets this automatically)
+- Cron jobs are protected by `CRON_SECRET` (calls refused when unset); self-hosted they run as Coolify scheduled tasks (see `SELF-HOSTING.md`)
 - No test framework is configured yet
 - No linter plugins beyond default Next.js ESLint config
 

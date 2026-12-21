@@ -49,6 +49,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Data cache for the upstream proxy routes (fetch revalidate) lives here.
 RUN mkdir -p .next/cache && chown -R nextjs:nodejs .next
 
+# Container-level healthcheck (Coolify can also probe /api/health itself). No curl in slim.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
 USER nextjs
 EXPOSE 3000
 CMD ["node", "server.js"]

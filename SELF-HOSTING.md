@@ -60,3 +60,7 @@ Optional: a Cloudflare Cache Rule for those `/api/*` paths. Never for `/api/auth
 
 ## GitHub secrets used by the workflow (create in repo settings)
 `COOLIFY_APP_UUID`, `COOLIFY_TOKEN`. The deploy step is skipped when either is absent.
+
+The image is private on GHCR by default: give Coolify registry credentials (a read:packages token) or make the package public.
+
+CI smoke test: after pushing the image, the workflow starts it against a throwaway `postgres:18` service, runs `/api/db-migrate`, checks `/api/health` and the cron 401, and only then calls Coolify.
