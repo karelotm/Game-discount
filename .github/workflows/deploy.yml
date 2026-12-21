@@ -1,0 +1,81 @@
+# Build the self-hosted image in CI, push to GHCR, then ask Coolify to deploy.
+# Never build on the production server.
+name: deploy
+
+on:
+  push:
+    branches: [aws-migration]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # GHCR image names must be lowercase (repo is "Game-discount").
+  IMAGE: ghcr.io/karelotm/game-discount
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # NEXT_PUBLIC_* are optional (code has defaults), but a value that points
+      # at localhost must never be baked into a production image.
+      - name: Guard NEXT_PUBLIC build args
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          if [ -n "$NEXT_PUBLIC_SITE_URL" ]; then
+            case "$NEXT_PUBLIC_SITE_URL" in
+              https://*) ;;
+              *) echo "::error::NEXT_PUBLIC_SITE_URL must be an https URL"; exit 1 ;;
+            esac
+            if echo "$NEXT_PUBLIC_SITE_URL" | grep -qiE 'localhost|127\.0\.0\.1'; then
+              echo "::error::NEXT_PUBLIC_SITE_URL points at localhost"; exit 1
+            fi
+          else
+            echo "NEXT_PUBLIC_SITE_URL not set; code falls back to https://steam-deals-hub.coupons"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:aws-migration
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_ADSENSE_PUB_ID=${{ vars.NEXT_PUBLIC_ADSENSE_PUB_ID }}
+            NEXT_PUBLIC_AD_SLOT_BANNER_TOP=${{ vars.NEXT_PUBLIC_AD_SLOT_BANNER_TOP }}
+            NEXT_PUBLIC_AD_SLOT_SIDEBAR=${{ vars.NEXT_PUBLIC_AD_SLOT_SIDEBAR }}
+            NEXT_PUBLIC_AD_SLOT_IN_FEED=${{ vars.NEXT_PUBLIC_AD_SLOT_IN_FEED }}
+            NEXT_PUBLIC_AD_SLOT_BANNER_BOTTOM=${{ vars.NEXT_PUBLIC_AD_SLOT_BANNER_BOTTOM }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy via Coolify API
+        env:
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_APP_UUID" ] || [ -z "$COOLIFY_TOKEN" ]; then
+            echo "COOLIFY_APP_UUID / COOLIFY_TOKEN not set; skipping deploy (image pushed)."
+            exit 0
+          fi
+          curl -fsS -X GET "https://deploy.karelotm.dev/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false" \
+            -H "Authorization: Bearer ${COOLIFY_TOKEN}"

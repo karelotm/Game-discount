@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { siteUrl } from '@/lib/site-url';
 
 let _resend: Resend | null = null;
 
@@ -61,7 +62,7 @@ export function freeGameEmail(games: { title: string; url: string; thumb?: strin
       <div style="font-family: system-ui, sans-serif; max-width: 600px; margin: 0 auto; background: #0A0A0F; color: #fff; padding: 24px; border-radius: 12px;">
         <h1 style="color: #00F0FF; font-size: 20px;">Free Games Available!</h1>
         <ul style="padding-left: 16px;">${gamesList}</ul>
-        <a href="${process.env.NEXT_PUBLIC_SITE_URL || ''}/free-games" style="display: inline-block; margin-top: 16px; padding: 10px 24px; background: #00F0FF; color: #0A0A0F; text-decoration: none; border-radius: 8px; font-weight: bold;">See All Free Games →</a>
+        <a href="${siteUrl()}/free-games" style="display: inline-block; margin-top: 16px; padding: 10px 24px; background: #00F0FF; color: #0A0A0F; text-decoration: none; border-radius: 8px; font-weight: bold;">See All Free Games →</a>
         <hr style="border-color: #1A1A25; margin: 24px 0;" />
         <p style="color: #8888AA; font-size: 12px;">You're receiving this because you subscribed to free game alerts on Steam Deals Hub.</p>
       </div>
@@ -96,7 +97,7 @@ export function weeklyDealsEmail(deals: { title: string; salePrice: string; norm
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>
-        <a href="${process.env.NEXT_PUBLIC_SITE_URL || ''}/deals" style="display: inline-block; margin-top: 16px; padding: 10px 24px; background: #00F0FF; color: #0A0A0F; text-decoration: none; border-radius: 8px; font-weight: bold;">See All Deals →</a>
+        <a href="${siteUrl()}/deals" style="display: inline-block; margin-top: 16px; padding: 10px 24px; background: #00F0FF; color: #0A0A0F; text-decoration: none; border-radius: 8px; font-weight: bold;">See All Deals →</a>
         <hr style="border-color: #1A1A25; margin: 24px 0;" />
         <p style="color: #8888AA; font-size: 12px;">You're receiving this because you subscribed to weekly deals on Steam Deals Hub.</p>
       </div>

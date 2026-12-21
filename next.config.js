@@ -1,6 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Self-hosted (Coolify): standalone server bundle, run with `node server.js`
+  output: 'standalone',
   images: {
+    // Steam/CheapShark CDN images are already sized; skip the sharp optimizer
+    // (CPU) on the shared server.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { siteUrl } from '@/lib/site-url';
 import { db, priceAlerts, users } from '@/lib/db';
 import { eq } from 'drizzle-orm';
 import { sendEmail, priceAlertEmail } from '@/lib/email';
@@ -19,7 +20,7 @@ const CS_HEADERS = {
 export async function GET(req: NextRequest) {
   // Verify cron secret
   const authHeader = req.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
             if (Array.isArray(deals) && deals.length > 0) {
               currentPrice = parseFloat(deals[0].salePrice);
               currentSavings = Math.round(parseFloat(deals[0].savings));
-              dealUrl = `${process.env.NEXT_PUBLIC_SITE_URL || ''}/game/${alert.steamAppId}`;
+              dealUrl = `${siteUrl()}/game/${alert.steamAppId}`;
             }
           }
         }

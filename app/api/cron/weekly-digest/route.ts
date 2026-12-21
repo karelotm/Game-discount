@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { siteUrl as getSiteUrl } from '@/lib/site-url';
 import { db, emailSubscriptions, users } from '@/lib/db';
 import { eq, and } from 'drizzle-orm';
 import { sendEmail, weeklyDealsEmail } from '@/lib/email';
@@ -17,7 +18,7 @@ const CS_HEADERS = {
  */
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ message: 'No deals found', notified: 0 });
     }
 
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || '';
+    const siteUrl = getSiteUrl();
     const deals = rawDeals.map((d: { title: string; salePrice: string; normalPrice: string; savings: string; steamAppID?: string; dealID: string }) => ({
       title: d.title,
       salePrice: `$${parseFloat(d.salePrice).toFixed(2)}`,

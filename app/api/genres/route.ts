@@ -1,8 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, connection } from 'next/server';
+import { UPSTREAM_FETCH } from '@/lib/upstream-cache';
 import { db, gameGenres } from '@/lib/db';
 import { inArray } from 'drizzle-orm';
 
-export const dynamic = 'force-dynamic';
+// Not `dynamic = 'force-dynamic'`: that forces fetchCache 'force-no-store' and
+// would disable the per-fetch revalidate below. `await connection()` keeps the
+// handler request-time while upstream fetches are cached for 5 minutes.
 
 const STEAM_HEADERS = {
   'User-Agent': 'SteamDealsHub/1.0 (Next.js; Vercel)',
@@ -15,6 +18,7 @@ const STEAM_HEADERS = {
  * Any missing entries are fetched from Steam API and cached.
  */
 export async function GET(req: NextRequest) {
+  await connection();
   const { searchParams } = new URL(req.url);
   const idsParam = searchParams.get('steamAppIds');
 
@@ -46,7 +50,7 @@ export async function GET(req: NextRequest) {
       try {
         const res = await fetch(
           `https://store.steampowered.com/api/appdetails/?appids=${appId}&cc=${process.env.STEAM_COUNTRY_CODE || 'us'}`,
-          { headers: STEAM_HEADERS },
+          { headers: STEAM_HEADERS, ...UPSTREAM_FETCH },
         );
         if (res.ok) {
           const json = await res.json();

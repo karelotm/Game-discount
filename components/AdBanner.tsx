@@ -61,7 +61,8 @@ export default function AdBanner({ slot, className = '' }: AdBannerProps) {
   const pathname = usePathname();
 
   // Normalise publisher ID — accept both "pub-xxx" and raw "xxx"
-  const rawPubId = process.env.NEXT_PUBLIC_ADSENSE_PUB_ID || '';
+  // Same public fallback as app/layout.tsx so an unset build arg keeps ads on.
+  const rawPubId = process.env.NEXT_PUBLIC_ADSENSE_PUB_ID || 'ca-pub-3315807953502049';
   const adClient = rawPubId.startsWith('ca-') ? rawPubId : rawPubId ? `ca-${rawPubId}` : '';
 
   // Optional per-slot ad unit IDs from AdSense dashboard.
