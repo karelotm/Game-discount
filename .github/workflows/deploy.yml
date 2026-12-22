@@ -113,5 +113,5 @@ jobs:
             echo "COOLIFY_APP_UUID / COOLIFY_TOKEN not set; skipping deploy (image pushed)."
             exit 0
           fi
-          curl -fsS -X GET "https://deploy.karelotm.dev/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false" \
+          curl -fsS -X POST "https://deploy.karelotm.dev/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false" \
             -H "Authorization: Bearer ${COOLIFY_TOKEN}"
